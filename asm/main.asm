@@ -36,6 +36,10 @@ msg_win_r:      .asciiz "Red wins!\n"
 .text
 main:
 	jal print_board
+
+mn_loop:
+	jal play_turn
+	beq $v0, $zero, mn_loop
 	li $v0, 10
 	syscall
 

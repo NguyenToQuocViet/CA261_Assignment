@@ -309,3 +309,172 @@ il_end:
 	lw $ra, 12($sp)
 	addi $sp, $sp, 16
 	jr $ra
+
+# ask_move: -> $v0 s, $v1 t, retry until legal (V1-V3)
+ask_move:
+	addi $sp, $sp, -12
+	sw $ra, 8($sp)
+	sw $s0, 4($sp)
+	sw $s1, 0($sp)
+
+am_loop:
+	la $a0, msg_start
+	jal ask_square
+	move $s0, $v0
+	la $a0, msg_land
+	jal ask_square
+	move $s1, $v0
+	move $a0, $s0
+	move $a1, $s1
+	jal is_legal
+	bne $v0, $zero, am_ok
+	print_str(msg_invalid)
+	j am_loop
+
+am_ok:
+	move $v0, $s0
+	move $v1, $s1
+	lw $s1, 0($sp)
+	lw $s0, 4($sp)
+	lw $ra, 8($sp)
+	addi $sp, $sp, 12
+	jr $ra
+
+# ask_chain_landing: $a0 s -> t, capture only (V4, V5)
+ask_chain_landing:
+	addi $sp, $sp, -12
+	sw $ra, 8($sp)
+	sw $s0, 4($sp)
+	sw $s1, 0($sp)
+	move $s0, $a0
+
+acl_loop:
+	la $a0, msg_land
+	jal ask_square
+	move $s1, $v0
+	sub $t0, $s1, $s0
+	andi $t0, $t0, 1
+	bne $t0, $zero, acl_bad # odd = step, not allowed
+	move $a0, $s0
+	move $a1, $s1
+	jal is_legal
+	bne $v0, $zero, acl_ok
+
+acl_bad:
+	print_str(msg_invalid)
+	j acl_loop
+
+acl_ok:
+	move $v0, $s1
+	lw $s1, 0($sp)
+	lw $s0, 4($sp)
+	lw $ra, 8($sp)
+	addi $sp, $sp, 12
+	jr $ra
+
+# play_captures: $a0 s, $a1 t (first capture legal) -> 1 if game over
+play_captures:
+	addi $sp, $sp, -12
+	sw $ra, 8($sp)
+	sw $s0, 4($sp)
+	sw $s1, 0($sp)
+	move $s0, $a0
+	move $s1, $a1
+
+pc_loop:
+	move $a0, $s0
+	move $a1, $s1
+	jal do_capture
+	lw $t0, turn            # O5: opponent's color
+	beq $t0, 'b', pc_cap_r
+	print_str(msg_cap_b)
+	j pc_board
+
+pc_cap_r:
+	print_str(msg_cap_r)
+
+pc_board:
+	jal print_board
+	lw $t0, turn
+	lw $t1, cnt_r           # opponent cnt
+	beq $t0, 'b', pc_left
+	lw $t1, cnt_b
+
+pc_left:
+	bne $t1, $zero, pc_more
+	beq $t0, 'b', pc_win_b  # O7: turn wins
+	print_str(msg_win_r)
+	j pc_over
+
+pc_win_b:
+	print_str(msg_win_b)
+
+pc_over:
+	li $v0, 1
+	j pc_end
+
+pc_more:
+	move $a0, $s1
+	jal can_capture_any
+	beq $v0, $zero, pc_end  # chain done, $v0 = 0
+	print_str(msg_chain)
+	move $s0, $s1
+	move $a0, $s0
+	jal ask_chain_landing
+	move $s1, $v0
+	j pc_loop
+
+pc_end:
+	lw $s1, 0($sp)
+	lw $s0, 4($sp)
+	lw $ra, 8($sp)
+	addi $sp, $sp, 12
+	jr $ra
+
+# play_turn: -> 1 if game over
+play_turn:
+	addi $sp, $sp, -12
+	sw $ra, 8($sp)
+	sw $s0, 4($sp)
+	sw $s1, 0($sp)
+	lw $t0, turn            # O2
+	beq $t0, 'b', pt_b
+	print_str(msg_turn_r)
+	j pt_ask
+
+pt_b:
+	print_str(msg_turn_b)
+
+pt_ask:
+	jal ask_move
+	move $s0, $v0
+	move $s1, $v1
+	sub $t0, $s1, $s0
+	andi $t0, $t0, 1
+	beq $t0, $zero, pt_cap  # even = capture
+	move $a0, $s0
+	move $a1, $s1
+	jal do_step
+	lw $t0, turn
+	xori $t0, $t0, 0x10     # swap turn
+	sw $t0, turn
+	jal print_board
+	li $v0, 0
+	j pt_end
+
+pt_cap:
+	move $a0, $s0
+	move $a1, $s1
+	jal play_captures
+	bne $v0, $zero, pt_end  # game over, $v0 = 1
+	lw $t0, turn
+	xori $t0, $t0, 0x10     # swap turn
+	sw $t0, turn
+	li $v0, 0
+
+pt_end:
+	lw $s1, 0($sp)
+	lw $s0, 4($sp)
+	lw $ra, 8($sp)
+	addi $sp, $sp, 12
+	jr $ra
