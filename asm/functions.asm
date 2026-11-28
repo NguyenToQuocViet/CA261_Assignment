@@ -228,3 +228,84 @@ do_capture:
 	lw $ra, 8($sp)
 	addi $sp, $sp, 12
 	jr $ra
+
+# can_capture_any: $a0 s -> 1 if any allowed dir can capture
+can_capture_any:
+	addi $sp, $sp, -16
+	sw $ra, 12($sp)
+	sw $s0, 8($sp)
+	sw $s1, 4($sp)
+	sw $s2, 0($sp)
+	move $s0, $a0
+	li $s1, 0               # i*4
+
+cca_loop:
+	lw $s2, dirs($s1)       # d
+	lb $a0, board($s0)      # reread: promoted mid-chain -> king dirs
+	move $a1, $s2
+	jal check_dir
+	beq $v0, $zero, cca_next
+	move $a0, $s0
+	move $a1, $s2
+	jal can_capture
+	bne $v0, $zero, cca_end
+
+cca_next:
+	addi $s1, $s1, 4
+	blt $s1, 16, cca_loop
+	li $v0, 0
+
+cca_end:
+	lw $s2, 0($sp)
+	lw $s1, 4($sp)
+	lw $s0, 8($sp)
+	lw $ra, 12($sp)
+	addi $sp, $sp, 16
+	jr $ra
+
+# is_legal: $a0 s, $a1 t -> 1 if s -> t legal (V2)
+is_legal:
+	addi $sp, $sp, -16
+	sw $ra, 12($sp)
+	sw $s0, 8($sp)
+	sw $s1, 4($sp)
+	sw $s2, 0($sp)
+	move $s0, $a0
+	move $s1, $a1
+	lb $s2, board($s0)      # piece
+	move $a0, $s2
+	lw $a1, turn
+	jal check_side
+	beq $v0, $zero, il_end
+	sub $s1, $s1, $s0       # diff = t - s
+	andi $t0, $s1, 1
+	beq $t0, $zero, il_jump
+
+	move $a0, $s2           # odd: step, d = diff
+	move $a1, $s1
+	jal check_dir
+	beq $v0, $zero, il_end
+	add $t0, $s0, $s1
+	lb $t1, board($t0)      # t
+	li $v0, 0
+	bne $t1, '0', il_end
+	li $v0, 1
+	j il_end
+
+il_jump:
+	sra $s1, $s1, 1         # even: jump, d = diff / 2
+	move $a0, $s2
+	move $a1, $s1
+	jal check_dir
+	beq $v0, $zero, il_end
+	move $a0, $s0
+	move $a1, $s1
+	jal can_capture
+
+il_end:
+	lw $s2, 0($sp)
+	lw $s1, 4($sp)
+	lw $s0, 8($sp)
+	lw $ra, 12($sp)
+	addi $sp, $sp, 16
+	jr $ra
