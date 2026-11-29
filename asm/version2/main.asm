@@ -21,6 +21,7 @@ dirs:           .word -11, -9, 9, 11
 turn:           .word 'b'   # 'b' / 'r', swap: xor 0x10
 cnt_b:          .word 12
 cnt_r:          .word 12
+must_cap:       .word 0     # 1: turn must capture
 
 msg_turn_b:     .asciiz "Black's turn.\n"
 msg_turn_r:     .asciiz "Red's turn.\n"
@@ -32,6 +33,7 @@ msg_cap_r:      .asciiz "Captured Red's piece.\n"
 msg_chain:      .asciiz "Chaining possible.\n"
 msg_win_b:      .asciiz "Black wins!\n"
 msg_win_r:      .asciiz "Red wins!\n"
+msg_must_cap:   .asciiz "Capture possible. You must start from:"
 msg_cnt_b:      .asciiz "Black: "
 msg_cnt_r:      .asciiz "  Red: "
 str_gap:        .asciiz "    "

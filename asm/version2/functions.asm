@@ -303,7 +303,78 @@ cca_end:
 	addi $sp, $sp, 16
 	jr $ra
 
-# is_legal: $a0 s, $a1 t -> 1 if s -> t legal (V2)
+# side_can_capture: -> 1 if any piece of turn can capture
+side_can_capture:
+	addi $sp, $sp, -12
+	sw $ra, 8($sp)
+	sw $s0, 4($sp)
+	sw $s1, 0($sp)
+	li $s0, 1               # n
+
+scc_loop:
+	move $a0, $s0
+	jal sq_to_idx
+	move $s1, $v0           # idx
+	lb $a0, board($s1)
+	lw $a1, turn
+	jal check_side
+	beq $v0, $zero, scc_next
+	move $a0, $s1
+	jal can_capture_any
+	bne $v0, $zero, scc_end # found, $v0 = 1
+
+scc_next:
+	addi $s0, $s0, 1
+	ble $s0, 32, scc_loop
+	li $v0, 0
+
+scc_end:
+	lw $s1, 0($sp)
+	lw $s0, 4($sp)
+	lw $ra, 8($sp)
+	addi $sp, $sp, 12
+	jr $ra
+
+# print_capturers: print squares of turn's pieces that can capture
+print_capturers:
+	addi $sp, $sp, -12
+	sw $ra, 8($sp)
+	sw $s0, 4($sp)
+	sw $s1, 0($sp)
+	print_str(msg_must_cap)
+	li $s0, 1               # n
+
+pcp_loop:
+	move $a0, $s0
+	jal sq_to_idx
+	move $s1, $v0           # idx
+	lb $a0, board($s1)
+	lw $a1, turn
+	jal check_side
+	beq $v0, $zero, pcp_next
+	move $a0, $s1
+	jal can_capture_any
+	beq $v0, $zero, pcp_next
+	li $a0, ' '             # space before each n: no trailing space
+	li $v0, 11
+	syscall
+	move $a0, $s0
+	li $v0, 1
+	syscall
+
+pcp_next:
+	addi $s0, $s0, 1
+	ble $s0, 32, pcp_loop
+	li $a0, '\n'
+	li $v0, 11
+	syscall
+	lw $s1, 0($sp)
+	lw $s0, 4($sp)
+	lw $ra, 8($sp)
+	addi $sp, $sp, 12
+	jr $ra
+
+# is_legal: $a0 s, $a1 t -> 1 if s -> t legal (V2, F5)
 is_legal:
 	addi $sp, $sp, -16
 	sw $ra, 12($sp)
@@ -321,7 +392,10 @@ is_legal:
 	andi $t0, $s1, 1
 	beq $t0, $zero, il_jump
 
-	move $a0, $s2           # odd: step, d = diff
+	lw $t0, must_cap        # odd: step, not allowed if must capture
+	li $v0, 0
+	bne $t0, $zero, il_end
+	move $a0, $s2           # d = diff
 	move $a1, $s1
 	jal check_dir
 	beq $v0, $zero, il_end
@@ -477,13 +551,20 @@ play_turn:
 	sw $ra, 8($sp)
 	sw $s0, 4($sp)
 	sw $s1, 0($sp)
+	jal side_can_capture
+	sw $v0, must_cap        # fixed for the whole turn
 	lw $t0, turn            # O2
 	beq $t0, 'b', pt_b
 	print_str(msg_turn_r)
-	j pt_ask
+	j pt_hint
 
 pt_b:
 	print_str(msg_turn_b)
+
+pt_hint:
+	lw $t0, must_cap
+	beq $t0, $zero, pt_ask
+	jal print_capturers
 
 pt_ask:
 	jal ask_move
