@@ -2,11 +2,12 @@
 
 .text
 
-# print_board: 8x8 inner, space-separated
+# print_board: 8x8 inner + square numbers, then piece counts
 print_board:
 	la $t0, board
 	addi $t0, $t0, 11       # idx 11 = (1, 1), doi 11 o la vi border *
-	li $t1, 8               # row cnt
+	li $t1, 0               # r
+	li $t3, 1               # n: next dark square
 
 pb_row:
 	li $t2, 8               # col cnt
@@ -17,19 +18,58 @@ pb_col:
 	syscall
 	addi $t0, $t0, 1
 	addi $t2, $t2, -1
-	beq $t2, $zero, pb_eol  # last col: no space
+	beq $t2, $zero, pb_num  # last col: no space
 	li $a0, ' '
 	li $v0, 11
 	syscall
 	j pb_col
 
-pb_eol:
+pb_num:
+	print_str(str_gap)
+	li $t2, 0               # c
+
+pb_ncol:
+	add $t4, $t1, $t2
+	andi $t4, $t4, 1
+	bne $t4, $zero, pb_dark # r + c odd: dark
+	print_str(str_light)
+	j pb_nnext
+
+pb_dark:
+	li $a0, ' '
+	li $v0, 11
+	syscall
+	bgt $t3, 9, pb_n        # 2 digits: no pad
+	li $a0, ' '
+	li $v0, 11
+	syscall
+
+pb_n:
+	move $a0, $t3
+	li $v0, 1
+	syscall
+	addi $t3, $t3, 1
+
+pb_nnext:
+	addi $t2, $t2, 1
+	blt $t2, 8, pb_ncol
 	li $a0, '\n'
 	li $v0, 11
 	syscall
 	addi $t0, $t0, 2        # skip border
-	addi $t1, $t1, -1	# xuong hang
-	bne $t1, $zero, pb_row
+	addi $t1, $t1, 1	# xuong hang
+	blt $t1, 8, pb_row
+	print_str(msg_cnt_b)
+	lw $a0, cnt_b
+	li $v0, 1
+	syscall
+	print_str(msg_cnt_r)
+	lw $a0, cnt_r
+	li $v0, 1
+	syscall
+	li $a0, '\n'
+	li $v0, 11
+	syscall
 	jr $ra
 
 # sq_to_idx: n -> idx, n out of 1..32 -> 0 (border)

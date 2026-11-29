@@ -32,6 +32,10 @@ msg_cap_r:      .asciiz "Captured Red's piece.\n"
 msg_chain:      .asciiz "Chaining possible.\n"
 msg_win_b:      .asciiz "Black wins!\n"
 msg_win_r:      .asciiz "Red wins!\n"
+msg_cnt_b:      .asciiz "Black: "
+msg_cnt_r:      .asciiz "  Red: "
+str_gap:        .asciiz "    "
+str_light:      .asciiz "  -"
 
 .text
 main:
