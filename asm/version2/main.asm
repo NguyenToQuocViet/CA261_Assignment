@@ -43,12 +43,22 @@ msg_stuck_r:    .asciiz "Red has no valid move.\n"
 msg_must_cap:   .asciiz "Capture possible. You must start from:"
 msg_cnt_b:      .asciiz "Black: "
 msg_cnt_r:      .asciiz "  Red: "
+msg_hint:       .asciiz "Enter 0 at the starting square for options.\n"
+msg_menu:       .asciiz "1. Offer a draw\n2. Resign\n3. Back to game\nChoose: "
+msg_offer_b:    .asciiz "Black offers a draw. Red, accept? (1 = yes, 0 = no): "
+msg_offer_r:    .asciiz "Red offers a draw. Black, accept? (1 = yes, 0 = no): "
+msg_declined:   .asciiz "Draw declined.\n"
+msg_draw:       .asciiz "Draw!\n"
+msg_resign_ask: .asciiz "Resign? (1 = yes, 0 = no): "
+msg_resign_b:   .asciiz "Black resigns.\n"
+msg_resign_r:   .asciiz "Red resigns.\n"
 str_gap:        .asciiz "    "
 str_light:      .asciiz "  -"
 
 .text
 main:
 	jal print_board
+	print_str(msg_hint)
 
 mn_loop:
 	jal play_turn

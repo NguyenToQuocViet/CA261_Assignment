@@ -219,18 +219,74 @@ cc_end:
 	addi $sp, $sp, 12
 	jr $ra
 
-# ask_square: $a0 prompt -> idx
+# ask_square: $a0 prompt -> $v0 idx, $v1 n as typed
 ask_square:
-	addi $sp, $sp, -4
-	sw $ra, 0($sp)
+	addi $sp, $sp, -8
+	sw $ra, 4($sp)
 	li $v0, 4
 	syscall
 	li $v0, 5
 	syscall
+	sw $v0, 0($sp)          # n
 	move $a0, $v0
 	jal sq_to_idx
-	lw $ra, 0($sp)
-	addi $sp, $sp, 4
+	lw $v1, 0($sp)
+	lw $ra, 4($sp)
+	addi $sp, $sp, 8
+	jr $ra
+
+# options_menu: -> 1 if game over (draw agreed / resigned)
+options_menu:
+	print_str(msg_menu)
+	li $v0, 5
+	syscall
+	beq $v0, 1, om_draw
+	beq $v0, 2, om_resign
+	li $v0, 0               # anything else: back to game
+	jr $ra
+
+om_draw:
+	lw $t0, turn
+	beq $t0, 'b', om_offer_b
+	print_str(msg_offer_r)
+	j om_answer
+
+om_offer_b:
+	print_str(msg_offer_b)
+
+om_answer:
+	li $v0, 5
+	syscall
+	beq $v0, 1, om_agreed
+	print_str(msg_declined)
+	li $v0, 0
+	jr $ra
+
+om_agreed:
+	print_str(msg_draw)
+	li $v0, 1
+	jr $ra
+
+om_resign:
+	print_str(msg_resign_ask)
+	li $v0, 5
+	syscall
+	beq $v0, 1, om_quit
+	li $v0, 0               # not confirmed
+	jr $ra
+
+om_quit:
+	lw $t0, turn            # opponent wins
+	beq $t0, 'b', om_quit_b
+	print_str(msg_resign_r)
+	print_str(msg_win_b)
+	li $v0, 1
+	jr $ra
+
+om_quit_b:
+	print_str(msg_resign_b)
+	print_str(msg_win_r)
+	li $v0, 1
 	jr $ra
 
 # do_step: $a0 s, $a1 t -> move, promote
@@ -521,7 +577,7 @@ pm_next:
 	addi $sp, $sp, 12
 	jr $ra
 
-# ask_move: -> $v0 s, $v1 t, retry until legal (F2, F3)
+# ask_move: -> $v0 s, $v1 t, retry until legal; s = 0: game ended in menu
 ask_move:
 	addi $sp, $sp, -12
 	sw $ra, 8($sp)
@@ -532,6 +588,13 @@ am_loop:
 	la $a0, msg_start
 	jal ask_square
 	move $s0, $v0
+	bne $v1, $zero, am_start
+	jal options_menu        # typed 0
+	beq $v0, $zero, am_loop
+	li $v0, 0               # game over: s = 0
+	j am_end
+
+am_start:
 	beq $s0, $zero, am_e1   # out of 1..32
 	lb $a0, board($s0)
 	lw $a1, turn
@@ -574,6 +637,8 @@ am_e4:
 am_ok:
 	move $v0, $s0
 	move $v1, $s1
+
+am_end:
 	lw $s1, 0($sp)
 	lw $s0, 4($sp)
 	lw $ra, 8($sp)
@@ -715,6 +780,7 @@ pt_ask:
 	jal ask_move
 	move $s0, $v0
 	move $s1, $v1
+	beq $s0, $zero, pt_over # ended in menu
 	sub $t0, $s1, $s0
 	andi $t0, $t0, 1
 	beq $t0, $zero, pt_cap  # even = capture
