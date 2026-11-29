@@ -451,6 +451,40 @@ hm_end:
 	addi $sp, $sp, 12
 	jr $ra
 
+# side_has_move: -> 1 if any piece of turn has a legal move
+side_has_move:
+	addi $sp, $sp, -12
+	sw $ra, 8($sp)
+	sw $s0, 4($sp)
+	sw $s1, 0($sp)
+	lw $v0, must_cap        # can capture = has move
+	bne $v0, $zero, shm_end
+	li $s0, 1               # n
+
+shm_loop:
+	move $a0, $s0
+	jal sq_to_idx
+	move $s1, $v0           # idx
+	lb $a0, board($s1)
+	lw $a1, turn
+	jal check_side
+	beq $v0, $zero, shm_next
+	move $a0, $s1
+	jal has_move
+	bne $v0, $zero, shm_end # found, $v0 = 1
+
+shm_next:
+	addi $s0, $s0, 1
+	ble $s0, 32, shm_loop
+	li $v0, 0
+
+shm_end:
+	lw $s1, 0($sp)
+	lw $s0, 4($sp)
+	lw $ra, 8($sp)
+	addi $sp, $sp, 12
+	jr $ra
+
 # print_moves: $a0 s -> print squares the piece at s can reach
 print_moves:
 	addi $sp, $sp, -12
@@ -647,6 +681,23 @@ play_turn:
 	sw $s1, 0($sp)
 	jal side_can_capture
 	sw $v0, must_cap        # fixed for the whole turn
+	jal side_has_move
+	bne $v0, $zero, pt_turn
+	lw $t0, turn            # no move: opponent wins
+	beq $t0, 'b', pt_stuck_b
+	print_str(msg_stuck_r)
+	print_str(msg_win_b)
+	j pt_over
+
+pt_stuck_b:
+	print_str(msg_stuck_b)
+	print_str(msg_win_r)
+
+pt_over:
+	li $v0, 1
+	j pt_end
+
+pt_turn:
 	lw $t0, turn            # O2
 	beq $t0, 'b', pt_b
 	print_str(msg_turn_r)
