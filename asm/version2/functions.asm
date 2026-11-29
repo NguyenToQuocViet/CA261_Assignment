@@ -424,7 +424,70 @@ il_end:
 	addi $sp, $sp, 16
 	jr $ra
 
-# ask_move: -> $v0 s, $v1 t, retry until legal (V1-V3)
+# has_move: $a0 s -> 1 if piece at s has a legal move
+has_move:
+	addi $sp, $sp, -12
+	sw $ra, 8($sp)
+	sw $s0, 4($sp)
+	sw $s1, 0($sp)
+	move $s0, $a0
+	li $s1, 1               # n
+
+hm_loop:
+	move $a0, $s1
+	jal sq_to_idx
+	move $a1, $v0           # t
+	move $a0, $s0
+	jal is_legal
+	bne $v0, $zero, hm_end  # found, $v0 = 1
+	addi $s1, $s1, 1
+	ble $s1, 32, hm_loop
+	li $v0, 0
+
+hm_end:
+	lw $s1, 0($sp)
+	lw $s0, 4($sp)
+	lw $ra, 8($sp)
+	addi $sp, $sp, 12
+	jr $ra
+
+# print_moves: $a0 s -> print squares the piece at s can reach
+print_moves:
+	addi $sp, $sp, -12
+	sw $ra, 8($sp)
+	sw $s0, 4($sp)
+	sw $s1, 0($sp)
+	move $s0, $a0
+	print_str(msg_moves)
+	li $s1, 1               # n
+
+pm_loop:
+	move $a0, $s1
+	jal sq_to_idx
+	move $a1, $v0           # t
+	move $a0, $s0
+	jal is_legal
+	beq $v0, $zero, pm_next
+	li $a0, ' '             # space before each n: no trailing space
+	li $v0, 11
+	syscall
+	move $a0, $s1
+	li $v0, 1
+	syscall
+
+pm_next:
+	addi $s1, $s1, 1
+	ble $s1, 32, pm_loop
+	li $a0, '\n'
+	li $v0, 11
+	syscall
+	lw $s1, 0($sp)
+	lw $s0, 4($sp)
+	lw $ra, 8($sp)
+	addi $sp, $sp, 12
+	jr $ra
+
+# ask_move: -> $v0 s, $v1 t, retry until legal (F2, F3)
 ask_move:
 	addi $sp, $sp, -12
 	sw $ra, 8($sp)
@@ -435,14 +498,43 @@ am_loop:
 	la $a0, msg_start
 	jal ask_square
 	move $s0, $v0
+	beq $s0, $zero, am_e1   # out of 1..32
+	lb $a0, board($s0)
+	lw $a1, turn
+	jal check_side
+	beq $v0, $zero, am_e2   # not own piece
+	move $a0, $s0
+	jal has_move
+	beq $v0, $zero, am_e34
+	move $a0, $s0
+	jal print_moves
 	la $a0, msg_land
 	jal ask_square
 	move $s1, $v0
+	beq $s1, $zero, am_e1
 	move $a0, $s0
 	move $a1, $s1
 	jal is_legal
 	bne $v0, $zero, am_ok
-	print_str(msg_invalid)
+	print_str(msg_e5)       # bad landing: back to start
+	j am_loop
+
+am_e1:
+	print_str(msg_e1)
+	j am_loop
+
+am_e2:
+	print_str(msg_e2)
+	j am_loop
+
+am_e34:
+	lw $t0, must_cap        # no move: E3 if must capture, else E4
+	beq $t0, $zero, am_e4
+	print_str(msg_e3)
+	j am_loop
+
+am_e4:
+	print_str(msg_e4)
 	j am_loop
 
 am_ok:
@@ -454,7 +546,7 @@ am_ok:
 	addi $sp, $sp, 12
 	jr $ra
 
-# ask_chain_landing: $a0 s -> t, capture only (V4, V5)
+# ask_chain_landing: $a0 s -> t, must_cap = 1 here so capture only (V4, V5)
 ask_chain_landing:
 	addi $sp, $sp, -12
 	sw $ra, 8($sp)
@@ -466,16 +558,16 @@ acl_loop:
 	la $a0, msg_land
 	jal ask_square
 	move $s1, $v0
-	sub $t0, $s1, $s0
-	andi $t0, $t0, 1
-	bne $t0, $zero, acl_bad # odd = step, not allowed
+	beq $s1, $zero, acl_e1  # out of 1..32
 	move $a0, $s0
 	move $a1, $s1
 	jal is_legal
 	bne $v0, $zero, acl_ok
+	print_str(msg_e5)
+	j acl_loop
 
-acl_bad:
-	print_str(msg_invalid)
+acl_e1:
+	print_str(msg_e1)
 	j acl_loop
 
 acl_ok:
@@ -533,6 +625,8 @@ pc_more:
 	beq $v0, $zero, pc_end  # chain done, $v0 = 0
 	print_str(msg_chain)
 	move $s0, $s1
+	move $a0, $s0
+	jal print_moves
 	move $a0, $s0
 	jal ask_chain_landing
 	move $s1, $v0
